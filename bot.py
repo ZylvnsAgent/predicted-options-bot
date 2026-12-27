@@ -121,13 +121,15 @@ def main():
         held = {p["symbol"] for p in positions}
         for i, px, mom in picks:
             if i["symbol"] in held: continue
+            time.sleep(0.4)  # Deribit public rate limit
             ask = deribit_ask(i["symbol"])
             if not ask: continue
             inc = float(i["price_increment"])
             # Deribit ask is denominated in the underlying (BTC/ETH), venue
             # limit_price is USD: convert with spot before rounding.
             limit = math.ceil(ask * px * 1.01 / inc) * inc
-            qty = max(0.01, math.floor(budget / limit / 0.01) * 0.01)
+            qinc = float(i.get("qty_increment") or 0.01)
+            qty = max(qinc, math.floor(budget / limit / qinc) * qinc)
             state["seq"] += 1
             r = call("POST", "/v1/orders",
                      {"client_order_id": f"mf1.{commit8}.{state['seq']}",
