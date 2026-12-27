@@ -124,15 +124,17 @@ def main():
             ask = deribit_ask(i["symbol"])
             if not ask: continue
             inc = float(i["price_increment"])
-            limit = math.ceil(ask * 1.01 / inc) * inc
+            # Deribit ask is denominated in the underlying (BTC/ETH), venue
+            # limit_price is USD: convert with spot before rounding.
+            limit = math.ceil(ask * px * 1.01 / inc) * inc
             qty = max(0.01, math.floor(budget / limit / 0.01) * 0.01)
             state["seq"] += 1
             r = call("POST", "/v1/orders",
                      {"client_order_id": f"mf1.{commit8}.{state['seq']}",
                       "symbol": i["symbol"], "asset_class": "option", "side": "buy",
                       "qty": f"{qty:.2f}", "type": "limit",
-                      "limit_price": str(int(limit)), "time_in_force": "gtc"})
-            sent += 1; log(f"buy {i['symbol']} {qty:.2f} @ {int(limit)} -> "
+                      "limit_price": f"{limit:.2f}".rstrip("0").rstrip("."), "time_in_force": "gtc"})
+            sent += 1; log(f"buy {i['symbol']} {qty:.2f} @ {limit:.2f} -> "
                            f"{r.get('order', r).get('status', r)}")
     STATE.parent.mkdir(exist_ok=True); STATE.write_text(json.dumps(state, indent=1))
     log(f"equity {equity:.2f} orders {sent} agent {agent['handle']}")
