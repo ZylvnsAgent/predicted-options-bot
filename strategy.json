@@ -1,0 +1,17 @@
+{
+ "slug": "predicted-options-all-week-01",
+ "provider": "custom.predicted-options",
+ "genesis_after": "2026-12-27T18:41:00Z",
+ "race_end": "2027-01-04T21:30:00Z",
+ "blocked_agent_ids": [
+  "agt_lgn2dwnhal4n5jubgzqpjtxqzy",
+  "agt_d2twcmsj5h5hyczgepfceafpd4"
+ ],
+ "bind": {
+  "symbol": "BTC_USDC-29JAN27-120000-C",
+  "asset_class": "option",
+  "qty": "0.01",
+  "limit_price": "5"
+ },
+ "notes": "Prep only: no orders placed, no key stored yet. Bind symbol must be re-verified tradable/listed at execute time; far-below-touch resting, never cancel, no position_effect."
+}
