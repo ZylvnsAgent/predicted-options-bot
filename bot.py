@@ -5,15 +5,17 @@ via PREDICTED_HELPER + PREDICTED_PROVIDER=custom.predicted-options and
 MF_COMMIT8=<repo HEAD8> for mf1.<commit8>.<n> tags.
 
 Strategy (MPPM gamma=10: steady, defined risk, no naked short premium):
-long deep-ITM Deribit BTC/ETH options as delta substitutes, direction by
-24h/6h momentum (Coinbase), expiry >= 8JAN27 so nothing expires inside
+long deep-ITM Deribit BTC/ETH CALLS as delta substitutes (user order
+2026-12-28: cut all, margin x2 re-long; momentum logged, direction long),
+expiry >= 8JAN27 so nothing expires inside
 the race (ends 2027-01-04T21:30Z). 10-14 positions across 2 underlyings
-x 2 expiries x strikes; premium budget <=1.2% equity each, <=10% total,
+x 2 expiries x strikes; premium budget <=2.4% equity each (x2 sizing),
 delta notional target ~20-40% equity. Limit orders priced off Deribit
 public ticker ask x1.01 rounded to price_increment. US listed options
 (SPY/QQQ OCC) listed but tradable=false at prep (weekend/stale chain);
-add only after re-verifying tradable=true in session. Halve budget
-below $98k, no new buys below $96k/-4% peak, sell-to-close all after
+add only after re-verifying tradable=true in session. Guards recalibrated
+after the 2026-12-28 cut (peak reset at cut): halve budget below $94k,
+no new buys below $92k/-4% peak, sell-to-close all after
 2027-01-04T19:00Z. Stdlib only. Never sends position_effect.
 """
 import argparse, json, math, os, pathlib, time, urllib.request
@@ -60,7 +62,7 @@ def pick_contracts():
     picks = []
     for und, base in UNDERLYINGS.items():
         px, mom = spot(base)
-        side = "C" if mom >= 0 else "P"
+        side = "C"  # user order 2026-12-28: re-long, calls only
         items, cursor = [], None
         for _ in range(25):  # venue next_cursor pagination
             path = f"/v1/instruments?asset_class=option&underlying={und}"
@@ -90,6 +92,7 @@ def pick_contracts():
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--execute", action="store_true")
+    ap.add_argument("--cut", action="store_true", help="sell all positions, reset peak")
     a = ap.parse_args()
     commit8 = os.environ.get("MF_COMMIT8", "")
     if a.execute and len(commit8) != 8:
@@ -98,16 +101,17 @@ def main():
     if not a.execute:
         for i, px, mom in picks:
             log(f"DRY buy {i['symbol']} strike {i['strike']} (spot {px:.0f}) "
-                f"budget 1.2% equity, limit=ask*1.01")
+                f"budget 2.4% equity, limit=ask*1.01")
         log(f"DRY {len(picks)} contracts planned - no orders"); return
     agent = check_fresh_agent(STRATEGY)
     state = json.loads(STATE.read_text()) if STATE.exists() else {"seq": 0, "peak": 100000.0}
     acct = call("GET", "/v1/account"); equity = float(acct.get("equity", 100000))
     state["peak"] = max(state.get("peak", equity), equity)
     now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-    positions = call("GET", "/v1/positions").get("positions", [])
+    positions = call("GET", "/v1/positions").get("items", [])
     sent = 0
-    if now > FLATTEN_AFTER:  # sell to close everything, exact qty strings
+    if a.cut: state["peak"] = equity  # recalibrate guards after cut
+    if now > FLATTEN_AFTER or a.cut:  # sell to close everything, exact qty strings
         for p in positions:
             if float(p["qty"]) <= 0: continue
             state["seq"] += 1
@@ -116,8 +120,8 @@ def main():
                       "symbol": p["symbol"], "asset_class": "option", "side": "sell",
                       "qty": str(p["qty"]), "type": "market", "time_in_force": "gtc"})
             sent += 1; log(f"flatten {p['symbol']} {p['qty']} -> {r.get('order', r).get('status', r)}")
-    elif equity >= 96000 and equity >= 0.96 * state["peak"]:
-        budget = 0.012 * equity * (0.5 if equity < 98000 else 1.0)
+    elif equity >= 92000 and equity >= 0.96 * state["peak"]:
+        budget = 0.024 * equity * (0.5 if equity < 94000 else 1.0)
         held = {p["symbol"] for p in positions}
         for i, px, mom in picks:
             if i["symbol"] in held: continue
